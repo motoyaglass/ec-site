@@ -3,6 +3,12 @@ import { query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
+// 掛け率(%)。0より大きく1000以下のみ有効、それ以外は100(定価)
+function parseRate(v: unknown): number {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 && n <= 1000 ? Math.round(n * 10) / 10 : 100;
+}
+
 // 書類作成・確定申告用のデータAPI。/api/bookkeeping/* は middleware で管理者ログイン必須。
 // resource: profile | vendors | documents | expenses(商品はECの /api/products を共通で使う)
 
@@ -33,7 +39,7 @@ export async function GET(req: NextRequest, { params }: { params: { resource: st
       }
       case "vendors":
         return NextResponse.json({
-          vendors: await query("select id, name, contact from bk_vendors order by created_at"),
+          vendors: await query("select id, name, contact, rate from bk_vendors order by created_at"),
         });
       case "documents": {
         const type = req.nextUrl.searchParams.get("type");
@@ -81,7 +87,7 @@ export async function POST(req: NextRequest, { params }: { params: { resource: s
       case "vendors": {
         const name = str(body.name, 200).trim();
         if (!name) return bad("業者名を入力してください");
-        await query("insert into bk_vendors (name, contact) values ($1, $2)", [name, str(body.contact, 500)]);
+        await query("insert into bk_vendors (name, contact, rate) values ($1, $2, $3)", [name, str(body.contact, 500), parseRate(body.rate)]);
         return NextResponse.json({ ok: true });
       }
       case "documents": {

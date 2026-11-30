@@ -17,7 +17,7 @@ type Product = {
   id: string; name: string; price: number;
   finished_height: number | null; finished_diameter: number | null;
 };
-type Vendor = { id: string; name: string; contact: string };
+type Vendor = { id: string; name: string; contact: string; rate: number };
 type Profile = Record<string, string>;
 type DocType = "invoice" | "delivery";
 type SubTab = "invoice" | "delivery" | "expense" | "tax" | "settings";
@@ -162,10 +162,10 @@ export default function BookkeepingPanel() {
       )}
 
       {sub === "invoice" && (
-        <DocEditor type="invoice" profile={profile} products={products} history={invoices} onSaved={reload} />
+        <DocEditor type="invoice" profile={profile} products={products} vendors={vendors} history={invoices} onSaved={reload} />
       )}
       {sub === "delivery" && (
-        <DocEditor type="delivery" profile={profile} products={products} history={deliveries} onSaved={reload} />
+        <DocEditor type="delivery" profile={profile} products={products} vendors={vendors} history={deliveries} onSaved={reload} />
       )}
       {sub === "expense" && <ExpensePanel expenses={expenses} vendors={vendors} onChanged={reload} />}
       {sub === "tax" && <TaxPanel profile={profile} invoices={invoices} expenses={expenses} />}
@@ -179,9 +179,9 @@ export default function BookkeepingPanel() {
 /* ============================ 請求書・納品書 ============================ */
 
 function DocEditor({
-  type, profile, products, history, onSaved,
+  type, profile, products, vendors, history, onSaved,
 }: {
-  type: DocType; profile: Profile; products: Product[]; history: Doc[]; onSaved: () => void;
+  type: DocType; profile: Profile; products: Product[]; vendors: Vendor[]; history: Doc[]; onSaved: () => void;
 }) {
   const isInvoice = type === "invoice";
   const label = isInvoice ? "請求書" : "納品書";
@@ -198,6 +198,7 @@ function DocEditor({
   const [dueDate, setDueDate] = useState(due);
   const [note, setNote] = useState("");
   const [items, setItems] = useState<Item[]>([{ name: "", qty: 1, price: 0 }]);
+  const [rate, setRate] = useState(100); // 掛け率(%)。登録済み商品の単価=定価×掛け率
   const [busy, setBusy] = useState(false);
   const sheetId = `bk-sheet-${type}`;
 
@@ -205,6 +206,26 @@ function DocEditor({
   const total = useMemo(() => items.reduce((s, i) => s + i.qty * i.price, 0), [items]);
   const tax = Math.floor((total * 10) / 110);
   const sub = total - tax;
+
+  const applyRate = (price: number, r: number) => Math.round((price * r) / 100);
+
+  // 宛先が取引先マスタと一致したら、その掛け率を反映して登録済み商品の単価を再計算する
+  function changeRate(r: number) {
+    setRate(r);
+    setItems((prev) =>
+      prev.map((it) => {
+        const m = products.find((p) => p.name === it.name);
+        return m ? { ...it, price: applyRate(m.price, r) } : it;
+      })
+    );
+  }
+
+  function changeTo(v: string) {
+    setTo(v);
+    const key = v.replace(/\s*(様|御中)\s*$/, "").trim();
+    const vd = vendors.find((x) => x.name === key);
+    if (vd && vd.rate !== rate) changeRate(vd.rate);
+  }
 
   function updateItem(idx: number, patch: Partial<Item>) {
     setItems((prev) =>
@@ -214,7 +235,7 @@ function DocEditor({
         if (patch.name !== undefined) {
           const match = products.find((p) => p.name === patch.name);
           if (match) {
-            next.price = match.price; // 登録済み商品名なら単価・サイズを自動入力
+            next.price = applyRate(match.price, rate); // 登録済み商品名なら単価(掛け率反映)・サイズを自動入力
             next.size = formatFinishedSize(match); // 書類には仕上がりサイズのみ
           }
         }
@@ -287,7 +308,15 @@ function DocEditor({
           <h2>宛先・{isInvoice ? "請求" : "納品"}情報</h2>
           <div className="field">
             <label>お客様名</label>
-            <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="例：鈴木花子 様 / 〇〇商店 様" />
+            <input list="bk-vendor-to" value={to} onChange={(e) => changeTo(e.target.value)} placeholder="例：鈴木花子 様 / 〇〇商店 様" />
+            <datalist id="bk-vendor-to">
+              {vendors.map((v) => <option key={v.id} value={v.name} />)}
+            </datalist>
+          </div>
+          <div className="field">
+            <label>掛け率(%)</label>
+            <input type="number" min={1} max={1000} step="0.1" value={rate} onChange={(e) => changeRate(Number(e.target.value) || 100)} />
+            <p className="hint">取引先を選ぶと、その掛け率が自動で入ります。登録済み商品の単価は「定価×掛け率」になります(100=定価)。</p>
           </div>
           <div className="bk-row2">
             <div className="field">
@@ -649,6 +678,7 @@ function SettingsPanel({
   const [form, setForm] = useState<Profile>(profile);
   const [vdName, setVdName] = useState("");
   const [vdContact, setVdContact] = useState("");
+  const [vdRate, setVdRate] = useState("100");
 
   useEffect(() => setForm(profile), [profile]);
 
@@ -695,12 +725,13 @@ function SettingsPanel({
           <h2>取引先(業者)マスタ</h2>
           <div className="field"><label>業者名</label><input value={vdName} onChange={(e) => setVdName(e.target.value)} /></div>
           <div className="field"><label>連絡先・メモ(任意)</label><input value={vdContact} onChange={(e) => setVdContact(e.target.value)} /></div>
+          <div className="field"><label>掛け率(%・100=定価、60=6掛け)</label><input type="number" min={1} max={1000} step="0.1" value={vdRate} onChange={(e) => setVdRate(e.target.value)} /></div>
           <button
             className="btn btn-secondary"
             onClick={() =>
               run(async () => {
-                await api("vendors", { method: "POST", body: JSON.stringify({ name: vdName, contact: vdContact }) });
-                setVdName(""); setVdContact("");
+                await api("vendors", { method: "POST", body: JSON.stringify({ name: vdName, contact: vdContact, rate: Number(vdRate) || 100 }) });
+                setVdName(""); setVdContact(""); setVdRate("100");
               })
             }
           >
@@ -711,6 +742,16 @@ function SettingsPanel({
               {vendors.map((v) => (
                 <tr key={v.id}>
                   <td>{v.name}</td><td>{v.contact}</td>
+                  <td>
+                    <input
+                      type="number" min={1} max={1000} step="0.1" defaultValue={v.rate} style={{ width: 70 }}
+                      onBlur={(e) => {
+                        const n = Number(e.target.value);
+                        if (n > 0 && n !== v.rate) run(() => api(`vendors/${v.id}`, { method: "PUT", body: JSON.stringify({ rate: n }) }));
+                      }}
+                    />
+                    %
+                  </td>
                   <td><button className="btn btn-danger" onClick={() => run(() => api(`vendors/${v.id}`, { method: "DELETE" }))}>削除</button></td>
                 </tr>
               ))}

@@ -139,8 +139,10 @@ create table if not exists bk_vendors (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   contact text not null default '',
+  rate double precision not null default 100,  -- 掛け率(%)。100=定価どおり、60=定価の6掛け
   created_at timestamptz not null default now()
 );
+alter table bk_vendors add column if not exists rate double precision not null default 100;
 
 -- 請求書・納品書の発行履歴
 create table if not exists bk_documents (
