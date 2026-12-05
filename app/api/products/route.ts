@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query, Product } from "@/lib/db";
+import { cached } from "@/lib/cache";
 
 export const dynamic = "force-dynamic";
 
@@ -12,11 +13,20 @@ export async function GET(req: NextRequest) {
     const publicColumns =
       "id, name, price, description, image_url, is_active, stock_quantity, available_at, category, " +
       "finished_height, finished_diameter, is_preorder, preorder_note, preorder_ship_date, created_at";
-    const sql = all
-      ? "select * from products order by created_at desc"
-      : `select ${publicColumns} from products where is_active = true order by created_at desc`;
-    const products = await query<Product>(sql);
-    return NextResponse.json({ products });
+    if (all) {
+      const products = await query<Product>("select * from products order by created_at desc");
+      return NextResponse.json({ products });
+    }
+    // 公開用は30秒だけ使い回し、ブラウザ/CDNにも短時間キャッシュさせる
+    const products = await cached("public-products-api", 30_000, () =>
+      query<Product>(
+        `select ${publicColumns} from products where is_active = true order by created_at desc`
+      )
+    );
+    return NextResponse.json(
+      { products },
+      { headers: { "Cache-Control": "public, max-age=15, s-maxage=30" } }
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : "failed to load products";
     return NextResponse.json({ error: message }, { status: 500 });

@@ -35,7 +35,15 @@ async function loadJapaneseFont(text: string): Promise<ArrayBuffer | null> {
   }
 }
 
+// 生成済みの画像をメモリに保持し、以降は使い回す(フォント取得・描画のやり直しを避ける)
+let cachedPng: ArrayBuffer | null = null;
+
 export default async function Image() {
+  if (cachedPng) {
+    return new Response(cachedPng, {
+      headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400, s-maxage=86400" },
+    });
+  }
   const logoPath = path.join(process.cwd(), "public/logo/logo.png");
   const logoBase64 = `data:image/png;base64,${fs.readFileSync(logoPath).toString("base64")}`;
 
@@ -45,7 +53,7 @@ export default async function Image() {
   // フォント取得に失敗した場合、テキストなし(ロゴ画像のみ)にフォールバックする。
   // Satoriはテキストを1文字でも描画する場合フォント指定が必須なため、
   // フォントが無い場合はテキストごと諦めてビルド/配信を壊さないようにする。
-  return new ImageResponse(
+  const res = new ImageResponse(
     (
       <div
         style={{
@@ -79,4 +87,16 @@ export default async function Image() {
         : [],
     }
   );
+
+  const buf = await res.arrayBuffer();
+  // フォント取得に成功したときだけ保持する(失敗時は次回やり直す)
+  if (fontData) cachedPng = buf;
+  return new Response(buf, {
+    headers: {
+      "Content-Type": "image/png",
+      "Cache-Control": fontData
+        ? "public, max-age=86400, s-maxage=86400"
+        : "public, max-age=300",
+    },
+  });
 }

@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { query, Post } from "@/lib/db";
+import { cached } from "@/lib/cache";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://kougeiglassmotoya.jp";
 
@@ -11,8 +12,10 @@ export const dynamic = "force-dynamic";
 // 購入者限定記事はクロールさせても閲覧できないため含めない(各ページ側でnoindexも設定済み)。
 async function getFreePosts(): Promise<Post[]> {
   try {
-    return await query<Post>(
-      "select * from posts where is_published = true and is_free = true order by created_at desc"
+    return await cached("sitemap-posts", 300_000, () =>
+      query<Post>(
+        "select * from posts where is_published = true and is_free = true order by created_at desc"
+      )
     );
   } catch (err) {
     console.error(err);

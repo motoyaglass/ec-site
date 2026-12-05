@@ -7,6 +7,7 @@ import RichTextEditor from "../../components/RichTextEditor";
 import BookkeepingPanel from "./BookkeepingPanel";
 import MasterPanel from "./MasterPanel";
 import { formatFinishedSize } from "@/lib/productSize";
+import { resizeImageFile } from "@/lib/resizeImage";
 
 type DailyStat = { day: string; count: number };
 type HourlyStat = { hour: string; count: number };
@@ -325,7 +326,7 @@ export default function AdminDashboardPage() {
     setProductError(null);
     try {
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", await resizeImageFile(file)); // 長辺1600pxに縮小してから送る
       const res = await fetch("/api/upload", { method: "POST", body: formData });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "画像のアップロードに失敗しました");

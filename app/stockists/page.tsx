@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cached } from "@/lib/cache";
 import { query, Partner } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -10,8 +11,8 @@ export const metadata: Metadata = {
 
 async function getPartners(): Promise<Partner[]> {
   try {
-    return await query<Partner>(
-      "select * from partners where is_active = true order by name asc"
+    return await cached("stockists", 60_000, () =>
+      query<Partner>("select * from partners where is_active = true order by name asc")
     );
   } catch (err) {
     console.error(err);

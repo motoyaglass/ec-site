@@ -19,7 +19,12 @@ export async function POST(req: NextRequest) {
   const rawPath = typeof body?.path === "string" ? body.path : "/";
   const path = rawPath.slice(0, 255) || "/";
   const referrer = typeof body?.referrer === "string" ? body.referrer.slice(0, 500) : "";
-  const device = detectDevice(req.headers.get("user-agent") || "");
+  const userAgent = req.headers.get("user-agent") || "";
+  // クローラー・ボットは集計対象外(DBへの書き込みを減らし、アクセス数も実態に近づける)
+  if (/bot|crawl|spider|slurp|headless|preview|facebookexternalhit|bytespider|python-requests|curl\//i.test(userAgent)) {
+    return NextResponse.json({ ok: true });
+  }
+  const device = detectDevice(userAgent);
 
   try {
     await query("insert into page_views (path, referrer, device) values ($1, $2, $3)", [

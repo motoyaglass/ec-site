@@ -236,7 +236,7 @@ function DocEditor({
           const match = products.find((p) => p.name === patch.name);
           if (match) {
             next.price = applyRate(match.price, rate); // 登録済み商品名なら単価(掛け率反映)・サイズを自動入力
-            next.size = formatFinishedSize(match); // 書類には仕上がりサイズのみ
+            if (!isInvoice) next.size = formatFinishedSize(match); // 書類には仕上がりサイズのみ
           }
         }
         return next;
@@ -249,7 +249,10 @@ function DocEditor({
     try {
       await api("documents", {
         method: "POST",
-        body: JSON.stringify({ type, no, to, date, due: dueDate, note, items }),
+        body: JSON.stringify({
+          type, no, to, date, due: dueDate, note,
+          items: isInvoice ? items.map((it) => ({ ...it, size: undefined })) : items,
+        }),
       });
       onSaved();
       alert("履歴に保存しました。");
@@ -348,22 +351,27 @@ function DocEditor({
             ))}
           </datalist>
           {items.map((it, idx) => (
-            <div className="bk-item-row" key={idx}>
+            <div className={`bk-item-row ${isInvoice ? "no-size" : ""}`} key={idx}>
               <input
                 list="bk-product-datalist"
                 placeholder="品名(登録済み商品 or 自由入力)"
                 value={it.name}
                 onChange={(e) => updateItem(idx, { name: e.target.value })}
               />
-              <input
-                placeholder="サイズ"
-                value={it.size || ""}
-                onChange={(e) => updateItem(idx, { size: e.target.value })}
-              />
-              <input
-                type="number" min={0} value={it.qty}
-                onChange={(e) => updateItem(idx, { qty: Number(e.target.value) || 0 })}
-              />
+              {!isInvoice && (
+                <input
+                  placeholder="サイズ"
+                  value={it.size || ""}
+                  onChange={(e) => updateItem(idx, { size: e.target.value })}
+                />
+              )}
+              <div className="bk-qty">
+                <input
+                  type="number" min={0} value={it.qty}
+                  onChange={(e) => updateItem(idx, { qty: Number(e.target.value) || 0 })}
+                />
+                <span>個</span>
+              </div>
               <input
                 type="number" min={0} value={it.price}
                 onChange={(e) => updateItem(idx, { price: Number(e.target.value) || 0 })}
@@ -440,7 +448,7 @@ function DocEditor({
           <tbody>
             {items.map((i, idx) => (
               <tr key={idx}>
-                <td>{i.name || "(品名未入力)"}{i.size && <span className="bk-item-size"> （{i.size}）</span>}</td><td>{i.qty}</td><td>{yen(i.price)}</td><td>{yen(i.qty * i.price)}</td>
+                <td>{i.name || "(品名未入力)"}{!isInvoice && i.size && <span className="bk-item-size"> （{i.size}）</span>}</td><td>{i.qty}個</td><td>{yen(i.price)}</td><td>{yen(i.qty * i.price)}</td>
               </tr>
             ))}
           </tbody>

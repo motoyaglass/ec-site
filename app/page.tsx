@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { query, Product } from "@/lib/db";
+import { cached } from "@/lib/cache";
 import ProductCard from "./components/ProductCard";
 import ClearCartOnSuccess from "./components/ClearCartOnSuccess";
 
@@ -46,8 +47,13 @@ function buildProductsJsonLd(products: Product[]) {
 
 async function getProducts(): Promise<Product[]> {
   try {
-    return await query<Product>(
-      "select * from products where is_active = true order by created_at desc"
+    // 30秒だけ使い回す(アクセスごとのDB問い合わせを減らす)。型のサイズ(mold_*)は公開側に渡さない
+    return await cached("shop-products", 30_000, () =>
+      query<Product>(
+        "select id, name, price, description, image_url, is_active, stock_quantity, available_at, category, " +
+          "finished_height, finished_diameter, is_preorder, preorder_note, preorder_ship_date, created_at " +
+          "from products where is_active = true order by created_at desc"
+      )
     );
   } catch (err) {
     console.error(err);
