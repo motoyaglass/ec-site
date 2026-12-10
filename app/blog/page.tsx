@@ -7,7 +7,7 @@ import { verifyBlogAccessCookie } from "@/lib/blogAccess";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "ブログ",
+  title: "日誌",
   description:
     "吹きガラス工・小野資矢による工芸硝子モトヤの制作日記。ガラス作品づくりの様子やお知らせを綴っています。",
 };

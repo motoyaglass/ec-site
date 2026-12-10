@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 type Props = {
+  postId: string;
   title: string;
   coverImageUrl: string | null;
 };
@@ -39,9 +40,26 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 
 // 日誌の記事を紹介する、Instagramストーリーズ用(1080x1920)の画像を生成して、
 // 対応端末では共有シートから、それ以外はダウンロードして手動で投稿してもらう。
-export default function ShareToInstagramButton({ title, coverImageUrl }: Props) {
+export default function ShareToInstagramButton({ postId, title, coverImageUrl }: Props) {
   const [status, setStatus] = useState<"idle" | "generating" | "done" | "error">("idle");
   const [message, setMessage] = useState<string | null>(null);
+
+  // ストーリーズのリンクステッカーに貼るための、日誌ページのURLをコピーする
+  async function copyLink() {
+    const url = `${window.location.origin}/blog/${postId}`;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = url;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    setStatus("done");
+    setMessage(`リンクをコピーしました。ストーリーズの「リンク」ステッカーに貼り付けてください。(${url})`);
+  }
 
   async function handleClick() {
     setStatus("generating");
@@ -139,13 +157,16 @@ export default function ShareToInstagramButton({ title, coverImageUrl }: Props) 
 
   return (
     <div className="ig-share">
+      <button type="button" className="btn btn-secondary" onClick={copyLink} style={{ marginRight: 8 }}>
+        リンクをコピー
+      </button>
       <button
         type="button"
         className="btn btn-secondary"
         onClick={handleClick}
         disabled={status === "generating"}
       >
-        {status === "generating" ? "画像を生成中..." : "Instagramのストーリーズで共有"}
+        {status === "generating" ? "画像を生成中..." : "共有"}
       </button>
       {message && <p className="hint ig-share-message">{message}</p>}
     </div>

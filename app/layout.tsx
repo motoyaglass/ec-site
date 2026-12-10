@@ -9,7 +9,7 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://kougeiglassmotoya.j
 
 const siteTitle = "工芸硝子モトヤ | 吹きガラス工 小野資矢";
 const siteDescription =
-  "吹きガラス工・小野資矢が営む工芸硝子モトヤの公式サイト。一つひとつ手作りするガラス作品の販売と、制作の様子を綴るブログ。";
+  "吹きガラス工・小野資矢が営む工芸硝子モトヤの公式サイト。一つひとつ手作りするガラス作品の販売と、制作の様子を綴る日誌。";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

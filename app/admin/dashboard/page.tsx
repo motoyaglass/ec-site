@@ -84,7 +84,7 @@ type AdminTab = "masters" | "products" | "posts" | "partners" | "orders" | "book
 const ADMIN_TABS: { key: AdminTab; label: string }[] = [
   { key: "masters", label: "商品マスタ" },
   { key: "products", label: "商品" },
-  { key: "posts", label: "ブログ" },
+  { key: "posts", label: "日誌" },
   { key: "partners", label: "取引先" },
   { key: "orders", label: "注文履歴" },
   { key: "bookkeeping", label: "書類・確定申告" },
@@ -107,7 +107,7 @@ export default function AdminDashboardPage() {
   const [savingProduct, setSavingProduct] = useState(false);
   const [uploadingProductImage, setUploadingProductImage] = useState(false);
 
-  // ブログ管理
+  // 日誌管理
   const [posts, setPosts] = useState<Post[]>([]);
   const [loadingPosts, setLoadingPosts] = useState(true);
   const [postForm, setPostForm] = useState(emptyPostForm);
@@ -350,7 +350,7 @@ export default function AdminDashboardPage() {
     }
   }
 
-  // --- ブログ ---
+  // --- 日誌 ---
 
   function startEditPost(p: Post) {
     setEditingPostId(p.id);
@@ -930,7 +930,7 @@ export default function AdminDashboardPage() {
 
       {activeTab === "posts" && (
         <>
-      {/* ブログ管理 */}
+      {/* 日誌管理 */}
       <div className="admin-section">
         <h2>{editingPostId ? "記事を編集" : "記事を追加"}</h2>
         <form onSubmit={handlePostSubmit}>
@@ -955,7 +955,7 @@ export default function AdminDashboardPage() {
               checked={postForm.is_published}
               onChange={(e) => setPostForm((f) => ({ ...f, is_published: e.target.checked }))}
             />
-            <label htmlFor="is_published">ブログに公開する</label>
+            <label htmlFor="is_published">日誌に公開する</label>
           </div>
           <div className="checkbox-row">
             <input
@@ -996,7 +996,7 @@ export default function AdminDashboardPage() {
                 <div>
                   {p.title}
                   <div className="hint">閲覧数: {postViewMap.get(p.id) ?? 0}</div>
-                  <ShareToInstagramButton title={p.title} coverImageUrl={p.cover_image_url} />
+                  <ShareToInstagramButton postId={p.id} title={p.title} coverImageUrl={p.cover_image_url} />
                 </div>
                 <span className={`badge ${p.is_free ? "" : "badge-active"}`}>
                   {p.is_free ? "無料" : "購入者限定"}
