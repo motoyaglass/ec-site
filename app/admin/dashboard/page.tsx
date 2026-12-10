@@ -6,6 +6,7 @@ import type { Product, ProductMaster, Post, Order, Partner } from "@/lib/db";
 import RichTextEditor from "../../components/RichTextEditor";
 import BookkeepingPanel from "./BookkeepingPanel";
 import MasterPanel from "./MasterPanel";
+import ShareToInstagramButton from "../../components/ShareToInstagramButton";
 import { formatFinishedSize } from "@/lib/productSize";
 import { resizeImageFile } from "@/lib/resizeImage";
 
@@ -995,6 +996,7 @@ export default function AdminDashboardPage() {
                 <div>
                   {p.title}
                   <div className="hint">閲覧数: {postViewMap.get(p.id) ?? 0}</div>
+                  <ShareToInstagramButton title={p.title} coverImageUrl={p.cover_image_url} />
                 </div>
                 <span className={`badge ${p.is_free ? "" : "badge-active"}`}>
                   {p.is_free ? "無料" : "購入者限定"}
