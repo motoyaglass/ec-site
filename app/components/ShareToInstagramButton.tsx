@@ -43,9 +43,11 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 export default function ShareToInstagramButton({ postId, title, coverImageUrl }: Props) {
   const [status, setStatus] = useState<"idle" | "generating" | "done" | "error">("idle");
   const [message, setMessage] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
 
   // ストーリーズのリンクステッカーに貼るための、日誌ページのURLをコピーする
   async function copyLink() {
+    setOpen(false);
     const url = `${window.location.origin}/blog/${postId}`;
     try {
       await navigator.clipboard.writeText(url);
@@ -62,6 +64,7 @@ export default function ShareToInstagramButton({ postId, title, coverImageUrl }:
   }
 
   async function handleClick() {
+    setOpen(false);
     setStatus("generating");
     setMessage(null);
     try {
@@ -157,17 +160,20 @@ export default function ShareToInstagramButton({ postId, title, coverImageUrl }:
 
   return (
     <div className="ig-share">
-      <button type="button" className="btn btn-secondary" onClick={copyLink} style={{ marginRight: 8 }}>
-        リンクをコピー
-      </button>
       <button
         type="button"
         className="btn btn-secondary"
-        onClick={handleClick}
+        onClick={() => setOpen((v) => !v)}
         disabled={status === "generating"}
       >
-        {status === "generating" ? "画像を生成中..." : "共有"}
+        {status === "generating" ? "生成中..." : "共有 ▾"}
       </button>
+      {open && (
+        <div className="ig-share-menu">
+          <button type="button" onClick={handleClick}>ストーリーズ用の画像を作る</button>
+          <button type="button" onClick={copyLink}>リンクをコピー</button>
+        </div>
+      )}
       {message && <p className="hint ig-share-message">{message}</p>}
     </div>
   );

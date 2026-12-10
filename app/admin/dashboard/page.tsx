@@ -991,25 +991,20 @@ export default function AdminDashboardPage() {
         ) : (
           <div>
             {posts.map((p) => (
-              <div className="admin-product-row" key={p.id}>
-                <div />
-                <div>
-                  {p.title}
-                  <div className="hint">閲覧数: {postViewMap.get(p.id) ?? 0}</div>
-                  <ShareToInstagramButton postId={p.id} title={p.title} coverImageUrl={p.cover_image_url} />
+              <div className="admin-post-row" key={p.id}>
+                <div className="admin-post-title">{p.title}</div>
+                <div className="admin-post-meta">
+                  {p.is_free ? "無料" : "購入者限定"} ・ {p.is_published ? "公開中" : "非公開"} ・ 閲覧数 {postViewMap.get(p.id) ?? 0}
                 </div>
-                <span className={`badge ${p.is_free ? "" : "badge-active"}`}>
-                  {p.is_free ? "無料" : "購入者限定"}
-                </span>
-                <span className={`badge ${p.is_published ? "badge-active" : ""}`}>
-                  {p.is_published ? "公開中" : "非公開"}
-                </span>
-                <button className="btn btn-secondary" onClick={() => startEditPost(p)}>
-                  編集
-                </button>
-                <button className="btn btn-danger" onClick={() => handleDeletePost(p.id)}>
-                  削除
-                </button>
+                <div className="admin-post-actions">
+                  <button className="btn btn-secondary" onClick={() => startEditPost(p)}>
+                    編集
+                  </button>
+                  <ShareToInstagramButton postId={p.id} title={p.title} coverImageUrl={p.cover_image_url} />
+                  <button className="btn btn-danger" onClick={() => handleDeletePost(p.id)}>
+                    削除
+                  </button>
+                </div>
               </div>
             ))}
           </div>
