@@ -1216,3 +1216,42 @@ main {
 .master-tile:hover, .master-tile.active { border-color: var(--fg); }
 .master-tile-name { font-size: 14px; font-weight: 600; }
 .master-tile-price { font-size: 16px; font-weight: 700; color: #3a6ea5; }
+
+/* ===== スマホ表示: 横スクロールせず画面幅に収める ===== */
+html, body { overflow-x: clip; }
+img, video, canvas, svg { max-width: 100%; }
+input, select, textarea { max-width: 100%; min-width: 0; }
+
+@media (max-width: 640px) {
+  /* 管理画面タブは折り返して全部見えるようにする */
+  .admin-tabs { flex-wrap: wrap; overflow-x: visible; }
+  .admin-tab { padding: 8px 10px; }
+
+  /* 商品・記事・注文などの一覧行: 横にはみ出さず、ボタン類は次の行に折り返す */
+  .admin-product-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    width: 100%;
+  }
+  .admin-product-row > :nth-child(1) { flex: 0 0 48px; }
+  .admin-product-row > :nth-child(2) { flex: 1 1 calc(100% - 64px); min-width: 0; overflow-wrap: anywhere; }
+
+  /* 書類・経費の表: 文字を小さくして折り返す */
+  .bk-table { font-size: 12px; }
+  .bk-table th, .bk-table td { padding: 6px 4px; overflow-wrap: anywhere; }
+
+  /* 請求書・納品書のプレビュー */
+  .bk-doc-sheet { max-width: 100%; padding: 20px 12px; }
+  .bk-inv-header, .bk-inv-footer { flex-wrap: wrap; gap: 8px; }
+  .bk-inv-totals { width: 100%; }
+  .bk-inv-items th, .bk-inv-items td { padding: 6px 3px; font-size: 11px; overflow-wrap: anywhere; }
+
+  .master-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .row { flex-wrap: wrap; }
+  .admin-section table { width: 100%; table-layout: auto; }
+  .admin-section td, .admin-section th { overflow-wrap: anywhere; }
+  .order-card-header { flex-wrap: wrap; gap: 4px; }
+}
