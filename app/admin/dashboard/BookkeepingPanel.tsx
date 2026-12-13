@@ -74,17 +74,33 @@ function loadHtml2Pdf(): Promise<Html2Pdf> {
 
 export async function downloadPdf(el: HTMLElement, filename: string) {
   const html2pdf = await loadHtml2Pdf();
-  await html2pdf()
-    .set({
-      margin: 0,
-      filename,
-      image: { type: "jpeg", quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true },
-      jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
-      pagebreak: { mode: ["css", "legacy"], avoid: "tr" }, // 表の行の途中でページが切れないようにする
-    })
-    .from(el)
-    .save();
+  // 画面のスクロール位置やレイアウトの影響で上が空白になったり下が切れたりしないよう、
+  // 書類を複製してページ左上(スクロールに関係しない位置)に置いてから出力する
+  const holder = document.createElement("div");
+  holder.style.cssText = "position:absolute;left:0;top:0;width:720px;background:#fff;z-index:-1;";
+  const copy = el.cloneNode(true) as HTMLElement;
+  copy.removeAttribute("id");
+  copy.style.cssText = "margin:0;max-width:none;width:720px;border:none;box-sizing:border-box;";
+  holder.appendChild(copy);
+  document.body.appendChild(holder);
+  const prevY = window.scrollY;
+  window.scrollTo(0, 0); // 出力中だけ先頭へ(位置ずれ防止)
+  try {
+    await html2pdf()
+      .set({
+        margin: 0,
+        filename,
+        image: { type: "jpeg", quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, scrollX: 0, scrollY: 0, windowWidth: 720 },
+        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+        pagebreak: { mode: ["css", "legacy"], avoid: "tr" },
+      })
+      .from(copy)
+      .save();
+  } finally {
+    holder.remove();
+    window.scrollTo(0, prevY);
+  }
 }
 
 // 印刷対象の書類だけを印刷する(globals.css の .bk-printing / .bk-print-target)
