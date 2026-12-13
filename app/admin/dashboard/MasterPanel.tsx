@@ -208,9 +208,9 @@ export default function MasterPanel({
         価格表をダウンロード
       </button>
 
-      {/* PDF出力用の価格表(画面外に配置) */}
-      <div style={{ position: "absolute", left: -10000, top: 0, width: 720 }} aria-hidden>
-        <div id="price-list-sheet" className="bk-doc-sheet" style={{ margin: 0 }}>
+      {/* 価格表のプレビュー(このままPDFになります) */}
+      <div style={{ marginTop: 16 }}>
+        <div id="price-list-sheet" className="bk-doc-sheet">
           <div className="bk-inv-header">
             <div className="bk-inv-title">価格表</div>
             <div className="bk-inv-meta">{new Date().toISOString().slice(0, 10)} 現在</div>
