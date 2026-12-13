@@ -39,6 +39,12 @@ export default function MasterPanel({
   }, []);
   const vendor = vendors.find((v) => v.id === vendorId);
   const rate = vendor?.rate ?? 100;
+  const [taxMode, setTaxMode] = useState<"incl" | "excl">("incl");
+  // 登録価格は税込。税抜表示は 税込 − 消費税(10%・切り捨て) で、請求書の内訳と同じ計算
+  const listPrice = (price: number) => {
+    const incl = Math.round((price * rate) / 100);
+    return taxMode === "incl" ? incl : incl - Math.floor((incl * 10) / 110);
+  };
 
   async function downloadPriceList() {
     const el = document.getElementById("price-list-sheet");
@@ -46,7 +52,7 @@ export default function MasterPanel({
     setBusy(true);
     try {
       const d = new Date().toISOString().slice(0, 10);
-      await downloadPdf(el, `価格表_${vendor ? vendor.name + "_" : ""}${d}.pdf`);
+      await downloadPdf(el, `価格表_${vendor ? vendor.name + "_" : ""}${taxMode === "incl" ? "税込" : "税抜"}_${d}.pdf`);
     } catch (e) {
       alert(e instanceof Error ? e.message : "PDFの作成に失敗しました");
     } finally {
@@ -191,6 +197,13 @@ export default function MasterPanel({
           ))}
         </select>
       </div>
+      <div className="field">
+        <label>価格の表示</label>
+        <select value={taxMode} onChange={(e) => setTaxMode(e.target.value as "incl" | "excl")}>
+          <option value="incl">税込</option>
+          <option value="excl">税抜</option>
+        </select>
+      </div>
       <button className="btn btn-secondary" disabled={busy || masters.length === 0} onClick={downloadPriceList}>
         価格表をダウンロード
       </button>
@@ -204,18 +217,18 @@ export default function MasterPanel({
           </div>
           {vendor && <div className="bk-inv-to">{vendor.name} 御中</div>}
           <table className="bk-inv-items">
-            <thead><tr><th>商品名</th><th>サイズ</th><th>価格(税込)</th></tr></thead>
+            <thead><tr><th>商品名</th><th>サイズ</th><th>価格({taxMode === "incl" ? "税込" : "税抜"})</th></tr></thead>
             <tbody>
               {masters.map((m) => (
                 <tr key={m.id} style={{ pageBreakInside: "avoid" }}>
                   <td>{m.name}</td>
                   <td>{formatFinishedSize(m)}</td>
-                  <td>{yen(Math.round((m.price * rate) / 100))}</td>
+                  <td>{yen(listPrice(m.price))}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <div className="bk-inv-note">表示価格はすべて税込です。</div>
+          <div className="bk-inv-note">{taxMode === "incl" ? "表示価格はすべて税込です。" : "表示価格はすべて税抜です(別途消費税10%)。"}</div>
           {issuer && <div className="bk-inv-footer"><div>{issuer}</div></div>}
         </div>
       </div>
