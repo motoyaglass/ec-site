@@ -72,7 +72,7 @@ function loadHtml2Pdf(): Promise<Html2Pdf> {
   });
 }
 
-async function downloadPdf(el: HTMLElement, filename: string) {
+export async function downloadPdf(el: HTMLElement, filename: string) {
   const html2pdf = await loadHtml2Pdf();
   await html2pdf()
     .set({

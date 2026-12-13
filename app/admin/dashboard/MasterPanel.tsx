@@ -1,7 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ProductMaster } from "@/lib/db";
+import { formatFinishedSize } from "@/lib/productSize";
+import { downloadPdf } from "./BookkeepingPanel";
 
 // 商品マスタ(名前・価格・サイズの台帳)をタイル表示で管理する。
 // ここに登録した商品が、ECへの出品(商品タブ)と請求書・納品書の品目のもとになる。
@@ -26,6 +28,31 @@ export default function MasterPanel({
   const [bulk, setBulk] = useState("");
   const [showBulk, setShowBulk] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  // 価格表(PDF)用: 取引先(掛け率)と発行者情報
+  const [vendors, setVendors] = useState<{ id: string; name: string; rate: number }[]>([]);
+  const [issuer, setIssuer] = useState("");
+  const [vendorId, setVendorId] = useState(""); // ""=定価
+  useEffect(() => {
+    fetch("/api/bookkeeping/vendors").then((r) => r.json()).then((d) => setVendors(d.vendors ?? [])).catch(() => {});
+    fetch("/api/bookkeeping/profile").then((r) => r.json()).then((d) => setIssuer(d.profile?.["s-name"] ?? "")).catch(() => {});
+  }, []);
+  const vendor = vendors.find((v) => v.id === vendorId);
+  const rate = vendor?.rate ?? 100;
+
+  async function downloadPriceList() {
+    const el = document.getElementById("price-list-sheet");
+    if (!el) return;
+    setBusy(true);
+    try {
+      const d = new Date().toISOString().slice(0, 10);
+      await downloadPdf(el, `価格表_${vendor ? vendor.name + "_" : ""}${d}.pdf`);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "PDFの作成に失敗しました");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const filtered = useMemo(
     () => masters.filter((m) => !q.trim() || m.name.includes(q.trim())),
@@ -155,6 +182,44 @@ export default function MasterPanel({
         ))}
         {filtered.length === 0 && <p className="hint">該当する商品がありません。</p>}
       </div>
+      <div className="field" style={{ marginTop: 24 }}>
+        <label>価格表(PDF)</label>
+        <select value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
+          <option value="">定価</option>
+          {vendors.map((v) => (
+            <option key={v.id} value={v.id}>{v.name}(掛け率 {v.rate}%)</option>
+          ))}
+        </select>
+      </div>
+      <button className="btn btn-secondary" disabled={busy || masters.length === 0} onClick={downloadPriceList}>
+        価格表をダウンロード
+      </button>
+
+      {/* PDF出力用の価格表(画面外に配置) */}
+      <div style={{ position: "absolute", left: -10000, top: 0, width: 720 }} aria-hidden>
+        <div id="price-list-sheet" className="bk-doc-sheet" style={{ margin: 0 }}>
+          <div className="bk-inv-header">
+            <div className="bk-inv-title">価格表</div>
+            <div className="bk-inv-meta">{new Date().toISOString().slice(0, 10)} 現在</div>
+          </div>
+          {vendor && <div className="bk-inv-to">{vendor.name} 御中</div>}
+          <table className="bk-inv-items">
+            <thead><tr><th>商品名</th><th>サイズ</th><th>価格(税込)</th></tr></thead>
+            <tbody>
+              {masters.map((m) => (
+                <tr key={m.id} style={{ pageBreakInside: "avoid" }}>
+                  <td>{m.name}</td>
+                  <td>{formatFinishedSize(m)}</td>
+                  <td>{yen(Math.round((m.price * rate) / 100))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="bk-inv-note">表示価格はすべて税込です。</div>
+          {issuer && <div className="bk-inv-footer"><div>{issuer}</div></div>}
+        </div>
+      </div>
+
       <p className="hint">タイルをタップすると編集・削除できます。出品は「商品」タブで、ここから選んで写真と詳細を入力します。</p>
     </div>
   );
