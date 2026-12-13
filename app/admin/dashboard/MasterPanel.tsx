@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ProductMaster } from "@/lib/db";
 import { formatFinishedSize } from "@/lib/productSize";
-import { downloadPdf } from "./BookkeepingPanel";
+import { downloadPriceListPdf } from "@/lib/priceListPdf";
 
 // 商品マスタ(名前・価格・サイズの台帳)をタイル表示で管理する。
 // ここに登録した商品が、ECへの出品(商品タブ)と請求書・納品書の品目のもとになる。
@@ -47,12 +47,18 @@ export default function MasterPanel({
   };
 
   async function downloadPriceList() {
-    const el = document.getElementById("price-list-sheet");
-    if (!el) return;
     setBusy(true);
     try {
       const d = new Date().toISOString().slice(0, 10);
-      await downloadPdf(el, `価格表_${vendor ? vendor.name + "_" : ""}${taxMode === "incl" ? "税込" : "税抜"}_${d}.pdf`);
+      await downloadPriceListPdf({
+        rows: masters.map((m) => ({ name: m.name, size: formatFinishedSize(m), price: yen(listPrice(m.price)) })),
+        priceLabel: taxMode === "incl" ? "価格(税込)" : "価格(税抜)",
+        dateText: `${d} 現在`,
+        recipient: vendor ? `${vendor.name} 御中` : undefined,
+        note: taxMode === "incl" ? "表示価格はすべて税込です。" : "表示価格はすべて税抜です(別途消費税10%)。",
+        issuer: issuer || undefined,
+        filename: `価格表_${vendor ? vendor.name + "_" : ""}${taxMode === "incl" ? "税込" : "税抜"}_${d}.pdf`,
+      });
     } catch (e) {
       alert(e instanceof Error ? e.message : "PDFの作成に失敗しました");
     } finally {
@@ -207,31 +213,6 @@ export default function MasterPanel({
       <button className="btn btn-secondary" disabled={busy || masters.length === 0} onClick={downloadPriceList}>
         価格表をダウンロード
       </button>
-
-      {/* 価格表のプレビュー(このままPDFになります) */}
-      <div style={{ marginTop: 16 }}>
-        <div id="price-list-sheet" className="bk-doc-sheet">
-          <div className="bk-inv-header">
-            <div className="bk-inv-title">価格表</div>
-            <div className="bk-inv-meta">{new Date().toISOString().slice(0, 10)} 現在</div>
-          </div>
-          {vendor && <div className="bk-inv-to">{vendor.name} 御中</div>}
-          <table className="bk-inv-items">
-            <thead><tr><th>商品名</th><th>サイズ</th><th>価格({taxMode === "incl" ? "税込" : "税抜"})</th></tr></thead>
-            <tbody>
-              {masters.map((m) => (
-                <tr key={m.id} style={{ pageBreakInside: "avoid" }}>
-                  <td>{m.name}</td>
-                  <td>{formatFinishedSize(m)}</td>
-                  <td>{yen(listPrice(m.price))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="bk-inv-note">{taxMode === "incl" ? "表示価格はすべて税込です。" : "表示価格はすべて税抜です(別途消費税10%)。"}</div>
-          {issuer && <div className="bk-inv-footer"><div>{issuer}</div></div>}
-        </div>
-      </div>
 
       <p className="hint">タイルをタップすると編集・削除できます。出品は「商品」タブで、ここから選んで写真と詳細を入力します。</p>
     </div>

@@ -72,7 +72,7 @@ function loadHtml2Pdf(): Promise<Html2Pdf> {
   });
 }
 
-export async function downloadPdf(el: HTMLElement, filename: string) {
+async function downloadPdf(el: HTMLElement, filename: string) {
   const html2pdf = await loadHtml2Pdf();
   // 画面のスクロール位置やレイアウトの影響で上が空白になったり下が切れたりしないよう、
   // 書類を複製してページ左上(スクロールに関係しない位置)に置いてから出力する
