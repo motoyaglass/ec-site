@@ -87,7 +87,7 @@ const ADMIN_TABS: { key: AdminTab; label: string }[] = [
   { key: "posts", label: "日誌" },
   { key: "partners", label: "取引先" },
   { key: "orders", label: "注文履歴" },
-  { key: "bookkeeping", label: "書類・確定申告" },
+  { key: "bookkeeping", label: "書類" },
   { key: "stats", label: "アクセス状況" },
 ];
 

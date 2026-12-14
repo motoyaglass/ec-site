@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatFinishedSize } from "@/lib/productSize";
 
-// 管理画面「書類・確定申告」タブ。請求書・納品書の作成、経費入力、青色申告の簡易集計、マスタ設定をまとめたもの。
+// 管理画面「書類」タブ。請求書・納品書の作成、経費入力、マスタ設定をまとめたもの。
 // データはすべてサーバー(Postgres)に保存し、/api/bookkeeping/* 経由で読み書きする。
 
 type Item = { name: string; size?: string; qty: number; price: number };
@@ -20,13 +20,12 @@ type Product = {
 type Vendor = { id: string; name: string; contact: string; rate: number };
 type Profile = Record<string, string>;
 type DocType = "invoice" | "delivery";
-type SubTab = "invoice" | "delivery" | "expense" | "tax" | "settings";
+type SubTab = "invoice" | "delivery" | "expense" | "settings";
 
 const SUB_TABS: { key: SubTab; label: string }[] = [
   { key: "invoice", label: "請求書" },
   { key: "delivery", label: "納品書" },
   { key: "expense", label: "経費入力" },
-  { key: "tax", label: "確定申告集計" },
   { key: "settings", label: "マスタ・設定" },
 ];
 
@@ -35,9 +34,6 @@ const EXPENSE_CATEGORIES_ALL = [
   "接待交際費", "損害保険料", "修繕費", "消耗品費", "減価償却費", "福利厚生費", "給料賃金",
   "外注費", "利子割引料", "地代家賃", "雑費", "その他（自由入力）",
 ];
-const TAX_CATEGORIES = EXPENSE_CATEGORIES_ALL.filter(
-  (c) => c !== "仕入高（材料費）" && c !== "その他（自由入力）"
-);
 
 const yen = (n: number) => "¥" + Math.round(n || 0).toLocaleString("ja-JP");
 const todayStr = () => {
@@ -185,7 +181,6 @@ export default function BookkeepingPanel() {
         <DocEditor type="delivery" profile={profile} products={products} vendors={vendors} history={deliveries} onSaved={reload} />
       )}
       {sub === "expense" && <ExpensePanel expenses={expenses} vendors={vendors} onChanged={reload} />}
-      {sub === "tax" && <TaxPanel profile={profile} invoices={invoices} expenses={expenses} />}
       {sub === "settings" && (
         <SettingsPanel profile={profile} products={products} vendors={vendors} onChanged={reload} />
       )}
@@ -552,7 +547,6 @@ function ExpensePanel({
         </div>
         <div className="field"><label>メモ(任意)</label><input value={memo} onChange={(e) => setMemo(e.target.value)} /></div>
         <button className="btn btn-primary" onClick={add}>＋ 記録</button>
-        <p className="hint">仕入高（材料費）は原価として、確定申告集計で他の経費と分けて計算されます。</p>
       </div>
 
       <div className="admin-section">
@@ -567,113 +561,6 @@ function ExpensePanel({
                 <td><button className="btn btn-danger" onClick={() => remove(e.id)}>削除</button></td>
               </tr>
             ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-/* ============================ 確定申告集計 ============================ */
-
-function TaxPanel({ profile, invoices, expenses }: { profile: Profile; invoices: Doc[]; expenses: Expense[] }) {
-  const [year, setYear] = useState(String(new Date().getFullYear()));
-  const [startInv, setStartInv] = useState("0");
-  const [endInv, setEndInv] = useState("0");
-  const [deduction, setDeduction] = useState("100000");
-
-  const s = useMemo(() => {
-    const sales = invoices.filter((r) => (r.date || "").startsWith(year)).reduce((a, r) => a + r.total, 0);
-    const ex = expenses.filter((e) => (e.date || "").startsWith(year));
-    const purchase = ex.filter((e) => e.category === "仕入高（材料費）").reduce((a, e) => a + e.amount, 0);
-    const si = Number(startInv) || 0;
-    const ei = Number(endInv) || 0;
-    const cogs = si + purchase - ei;
-    const gross = sales - cogs;
-    const breakdown = TAX_CATEGORIES.map((cat) => ({
-      cat,
-      sum: ex
-        .filter((e) => e.category === cat || (cat === "雑費" && e.category === "その他（自由入力）"))
-        .reduce((a, e) => a + e.amount, 0),
-    }));
-    const expenseTotal = breakdown.reduce((a, b) => a + b.sum, 0);
-    const diff = gross - expenseTotal;
-    const ded = Number(deduction) || 0;
-    return { sales, purchase, si, ei, cogs, gross, breakdown, expenseTotal, diff, ded, income: diff - ded };
-  }, [invoices, expenses, year, startInv, endInv, deduction]);
-
-  async function pdf() {
-    const el = document.getElementById("bk-sheet-tax");
-    if (!el) return;
-    try {
-      await downloadPdf(el, `青色申告決算書_簡易集計_${year}.pdf`);
-    } catch (e) {
-      alert(e instanceof Error ? e.message : "PDFの作成に失敗しました");
-    }
-  }
-
-  return (
-    <div>
-      <div className="bk-note">
-        本ページは青色申告決算書（一般用）の作成を補助するための簡易集計ツールです。実際の提出書類は国税庁の「確定申告書等作成コーナー」等で正式な形式をご確認のうえ提出してください。65万円の特別控除には電子申告（e-Tax）や複式簿記の記帳など一定の条件があります。減価償却費は自動計算されないため、金額をご自身で算出して経費入力から記録してください。集計結果の正確性は保証されません。不明な点は税務署や税理士にご確認ください。
-      </div>
-
-      <div className="admin-section">
-        <div className="bk-row2">
-          <div className="field"><label>集計対象年</label><input type="number" value={year} onChange={(e) => setYear(e.target.value)} /></div>
-          <div className="field"><label>期首棚卸高</label><input type="number" min={0} value={startInv} onChange={(e) => setStartInv(e.target.value)} /></div>
-          <div className="field"><label>期末棚卸高</label><input type="number" min={0} value={endInv} onChange={(e) => setEndInv(e.target.value)} /></div>
-          <div className="field"><label>青色申告特別控除額</label><input type="number" min={0} value={deduction} onChange={(e) => setDeduction(e.target.value)} /></div>
-        </div>
-        <div className="row">
-          <button className="btn btn-secondary" onClick={() => setDeduction("0")}>0円</button>
-          <button className="btn btn-secondary" onClick={() => setDeduction("100000")}>10万円</button>
-          <button className="btn btn-secondary" onClick={() => setDeduction("550000")}>55万円</button>
-          <button className="btn btn-secondary" onClick={() => setDeduction("650000")}>65万円</button>
-        </div>
-        <p className="hint">売上は請求書の発行履歴（発行日が集計対象年のもの）から自動集計します。納品書は集計に含まれません。</p>
-      </div>
-
-      <div className="row" style={{ marginBottom: 16 }}>
-        <button className="btn btn-primary" onClick={pdf}>PDFをダウンロード</button>
-        <button className="btn btn-secondary" onClick={() => printElement("bk-sheet-tax")}>印刷</button>
-      </div>
-
-      <div className="bk-doc-sheet bk-tax-sheet" id="bk-sheet-tax">
-        <div className="bk-inv-header">
-          <div className="bk-inv-title" style={{ fontSize: 18, letterSpacing: 3 }}>青色申告決算書（簡易集計）</div>
-          <div className="bk-inv-meta">{year} 年分</div>
-        </div>
-        <div style={{ fontSize: 12.5, marginBottom: 16 }}>
-          氏名・工房名：{profile["s-name"]}<br />住所：{profile["s-addr"]}<br />事業内容：{profile["s-business"]}
-        </div>
-
-        <div className="bk-section-title">Ⅰ. 売上・売上原価</div>
-        <table>
-          <tbody>
-            <tr><th>① 売上（収入）金額</th><td>{yen(s.sales)}</td></tr>
-            <tr><th>② 期首棚卸高</th><td>{yen(s.si)}</td></tr>
-            <tr><th>③ 仕入高（材料費）</th><td>{yen(s.purchase)}</td></tr>
-            <tr><th>④ 期末棚卸高</th><td>{yen(s.ei)}</td></tr>
-            <tr><th>⑤ 売上原価（②+③-④）</th><td>{yen(s.cogs)}</td></tr>
-            <tr className="bk-grand-row"><th>⑥ 差引金額（粗利益）（①-⑤）</th><td>{yen(s.gross)}</td></tr>
-          </tbody>
-        </table>
-
-        <div className="bk-section-title">Ⅱ. 経費の内訳</div>
-        <table>
-          <tbody>
-            {s.breakdown.map((b) => <tr key={b.cat}><th>{b.cat}</th><td>{yen(b.sum)}</td></tr>)}
-          </tbody>
-        </table>
-
-        <div className="bk-section-title">Ⅲ. 所得金額</div>
-        <table>
-          <tbody>
-            <tr><th>⑦ 経費計</th><td>{yen(s.expenseTotal)}</td></tr>
-            <tr><th>⑧ 差引金額（⑥-⑦）</th><td>{yen(s.diff)}</td></tr>
-            <tr><th>⑨ 青色申告特別控除額</th><td>{yen(s.ded)}</td></tr>
-            <tr className="bk-grand-row"><th>⑩ 所得金額（⑧-⑨）</th><td>{yen(s.income)}</td></tr>
           </tbody>
         </table>
       </div>
