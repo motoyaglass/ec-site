@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatFinishedSize } from "@/lib/productSize";
 
-// 管理画面「書類」タブ。請求書・納品書の作成、経費入力、マスタ設定をまとめたもの。
+// 管理画面「書類」タブ。請求書・納品書の作成、マスタ設定をまとめたもの。
 // データはすべてサーバー(Postgres)に保存し、/api/bookkeeping/* 経由で読み書きする。
 
 type Item = { name: string; size?: string; qty: number; price: number };
@@ -11,7 +11,6 @@ type Doc = {
   id: string; no: string; to: string; date: string; due: string; note: string;
   items: Item[]; sub: number; tax: number; total: number;
 };
-type Expense = { id: string; date: string; category: string; vendor: string; memo: string; amount: number };
 // 商品マスタ(product_masters)を書類の品目として使う。ECの出品もここから作るので同じデータ。
 type Product = {
   id: string; name: string; price: number;
@@ -20,20 +19,14 @@ type Product = {
 type Vendor = { id: string; name: string; contact: string; rate: number };
 type Profile = Record<string, string>;
 type DocType = "invoice" | "delivery";
-type SubTab = "invoice" | "delivery" | "expense" | "settings";
+type SubTab = "invoice" | "delivery" | "settings";
 
 const SUB_TABS: { key: SubTab; label: string }[] = [
   { key: "invoice", label: "請求書" },
   { key: "delivery", label: "納品書" },
-  { key: "expense", label: "経費入力" },
   { key: "settings", label: "マスタ・設定" },
 ];
 
-const EXPENSE_CATEGORIES_ALL = [
-  "仕入高（材料費）", "租税公課", "荷造運賃", "水道光熱費", "旅費交通費", "通信費", "広告宣伝費",
-  "接待交際費", "損害保険料", "修繕費", "消耗品費", "減価償却費", "福利厚生費", "給料賃金",
-  "外注費", "利子割引料", "地代家賃", "雑費", "その他（自由入力）",
-];
 
 const yen = (n: number) => "¥" + Math.round(n || 0).toLocaleString("ja-JP");
 const todayStr = () => {
@@ -118,12 +111,11 @@ export default function BookkeepingPanel() {
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [invoices, setInvoices] = useState<Doc[]>([]);
   const [deliveries, setDeliveries] = useState<Doc[]>([]);
-  const [expenses, setExpenses] = useState<Expense[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     try {
-      const [p, pr, v, inv, dn, ex] = await Promise.all([
+      const [p, pr, v, inv, dn] = await Promise.all([
         api<{ profile: Profile }>("profile"),
         fetch("/api/masters").then(async (r) => {
           const d = await r.json().catch(() => ({}));
@@ -133,14 +125,12 @@ export default function BookkeepingPanel() {
         api<{ vendors: Vendor[] }>("vendors"),
         api<{ documents: Doc[] }>("documents?type=invoice"),
         api<{ documents: Doc[] }>("documents?type=delivery"),
-        api<{ expenses: Expense[] }>("expenses"),
       ]);
       setProfile(p.profile);
       setProducts(pr.masters);
       setVendors(v.vendors);
       setInvoices(inv.documents);
       setDeliveries(dn.documents);
-      setExpenses(ex.expenses);
       setLoadError(null);
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : "読み込みに失敗しました");
@@ -180,7 +170,6 @@ export default function BookkeepingPanel() {
       {sub === "delivery" && (
         <DocEditor type="delivery" profile={profile} products={products} vendors={vendors} history={deliveries} onSaved={reload} />
       )}
-      {sub === "expense" && <ExpensePanel expenses={expenses} vendors={vendors} onChanged={reload} />}
       {sub === "settings" && (
         <SettingsPanel profile={profile} products={products} vendors={vendors} onChanged={reload} />
       )}
@@ -489,80 +478,6 @@ function DocEditor({
             {isInvoice && profile["s-invoiceno"] && <><br />登録番号：{profile["s-invoiceno"]}</>}
           </div>
         </div>
-      </div>
-    </div>
-  );
-}
-
-/* ============================ 経費 ============================ */
-
-function ExpensePanel({
-  expenses, vendors, onChanged,
-}: { expenses: Expense[]; vendors: Vendor[]; onChanged: () => void }) {
-  const [date, setDate] = useState(todayStr());
-  const [category, setCategory] = useState(EXPENSE_CATEGORIES_ALL[0]);
-  const [vendor, setVendor] = useState("");
-  const [amount, setAmount] = useState("");
-  const [memo, setMemo] = useState("");
-
-  async function add() {
-    try {
-      await api("expenses", {
-        method: "POST",
-        body: JSON.stringify({ date, category, vendor, memo, amount: Number(amount) || 0 }),
-      });
-      setVendor(""); setAmount(""); setMemo("");
-      onChanged();
-    } catch (e) {
-      alert(e instanceof Error ? e.message : "保存に失敗しました");
-    }
-  }
-  async function remove(id: string) {
-    if (!confirm("この経費を削除しますか?")) return;
-    try {
-      await api(`expenses/${id}`, { method: "DELETE" });
-      onChanged();
-    } catch (e) {
-      alert(e instanceof Error ? e.message : "削除に失敗しました");
-    }
-  }
-
-  return (
-    <div>
-      <div className="admin-section">
-        <h2>経費を記録する</h2>
-        <datalist id="bk-vendor-datalist">
-          {vendors.map((v) => <option key={v.id} value={v.name} />)}
-        </datalist>
-        <div className="bk-row2">
-          <div className="field"><label>日付</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
-          <div className="field">
-            <label>費目（勘定科目）</label>
-            <select value={category} onChange={(e) => setCategory(e.target.value)}>
-              {EXPENSE_CATEGORIES_ALL.map((c) => <option key={c}>{c}</option>)}
-            </select>
-          </div>
-          <div className="field"><label>業者名</label><input list="bk-vendor-datalist" value={vendor} onChange={(e) => setVendor(e.target.value)} /></div>
-          <div className="field"><label>金額</label><input type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
-        </div>
-        <div className="field"><label>メモ(任意)</label><input value={memo} onChange={(e) => setMemo(e.target.value)} /></div>
-        <button className="btn btn-primary" onClick={add}>＋ 記録</button>
-      </div>
-
-      <div className="admin-section">
-        <h2>経費一覧</h2>
-        <table className="bk-table">
-          <thead><tr><th>日付</th><th>費目</th><th>業者名</th><th>メモ</th><th>金額</th><th></th></tr></thead>
-          <tbody>
-            {expenses.length === 0 && <tr><td colSpan={6} className="hint">まだ経費が記録されていません</td></tr>}
-            {expenses.map((e) => (
-              <tr key={e.id}>
-                <td>{e.date}</td><td>{e.category}</td><td>{e.vendor}</td><td>{e.memo}</td><td>{yen(e.amount)}</td>
-                <td><button className="btn btn-danger" onClick={() => remove(e.id)}>削除</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
     </div>
   );

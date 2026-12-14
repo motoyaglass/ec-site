@@ -9,8 +9,8 @@ function parseRate(v: unknown): number {
   return Number.isFinite(n) && n > 0 && n <= 1000 ? Math.round(n * 10) / 10 : 100;
 }
 
-// 書類作成・確定申告用のデータAPI。/api/bookkeeping/* は middleware で管理者ログイン必須。
-// resource: profile | vendors | documents | expenses(商品はECの /api/products を共通で使う)
+// 書類作成用のデータAPI。/api/bookkeeping/* は middleware で管理者ログイン必須。
+// resource: profile | vendors | documents(商品はECの /api/products を共通で使う)
 
 const PROFILE_KEYS = [
   "s-name", "s-addr", "s-tel", "s-mail", "s-business", "s-invoiceno",
@@ -52,13 +52,6 @@ export async function GET(req: NextRequest, { params }: { params: { resource: st
         );
         return NextResponse.json({ documents });
       }
-      case "expenses":
-        return NextResponse.json({
-          expenses: await query(
-            `select id, expense_date as "date", category, vendor, memo, amount
-             from bk_expenses order by expense_date desc, created_at desc limit 2000`
-          ),
-        });
       default:
         return bad("not found", 404);
     }
@@ -111,19 +104,6 @@ export async function POST(req: NextRequest, { params }: { params: { resource: s
            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
           [type, str(body.no, 100), str(body.to, 200), str(body.date, 10), str(body.due, 10),
            str(body.note, 2000), JSON.stringify(items), sub, tax, total]
-        );
-        return NextResponse.json({ ok: true });
-      }
-      case "expenses": {
-        const date = str(body.date, 10);
-        const category = str(body.category, 100);
-        const amount = int(body.amount);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return bad("日付が不正です");
-        if (!category) return bad("費目を選択してください");
-        if (amount <= 0) return bad("金額を入力してください");
-        await query(
-          "insert into bk_expenses (expense_date, category, vendor, memo, amount) values ($1, $2, $3, $4, $5)",
-          [date, category, str(body.vendor, 200), str(body.memo, 500), amount]
         );
         return NextResponse.json({ ok: true });
       }

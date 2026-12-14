@@ -1233,7 +1233,7 @@ input, select, textarea { max-width: 100%; min-width: 0; }
   .admin-product-row > :nth-child(1) { flex: 0 0 48px; }
   .admin-product-row > :nth-child(2) { flex: 1 1 calc(100% - 64px); min-width: 0; overflow-wrap: anywhere; }
 
-  /* 書類・経費の表: 文字を小さくして折り返す */
+  /* 書類の表: 文字を小さくして折り返す */
   .bk-table { font-size: 12px; }
   .bk-table th, .bk-table td { padding: 6px 4px; overflow-wrap: anywhere; }
 

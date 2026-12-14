@@ -6,7 +6,6 @@ export const dynamic = "force-dynamic";
 const TABLES: Record<string, string> = {
   vendors: "bk_vendors",
   documents: "bk_documents",
-  expenses: "bk_expenses",
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

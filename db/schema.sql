@@ -125,7 +125,7 @@ create table if not exists product_masters (
 -- 出品(products)がどのマスタから作られたか(任意)
 alter table products add column if not exists master_id uuid references product_masters(id) on delete set null;
 
--- ===== 書類作成・確定申告(管理画面の「書類・確定申告」タブ) =====
+-- ===== 書類作成(管理画面の「書類」タブ) =====
 -- 発行者情報(工房名・住所・振込先など)。key/value形式。
 create table if not exists bk_settings (
   key text primary key,
@@ -161,19 +161,6 @@ create table if not exists bk_documents (
 );
 
 create index if not exists bk_documents_type_idx on bk_documents (type, doc_date);
-
--- 経費
-create table if not exists bk_expenses (
-  id uuid primary key default gen_random_uuid(),
-  expense_date text not null,         -- YYYY-MM-DD
-  category text not null,
-  vendor text not null default '',
-  memo text not null default '',
-  amount integer not null default 0,
-  created_at timestamptz not null default now()
-);
-
-create index if not exists bk_expenses_date_idx on bk_expenses (expense_date);
 
 -- 商品クリック数(「買物籠に入れる」ボタン押下)を記録するテーブル。
 -- どの商品が一番クリックされているかを管理画面で確認するために使う。
