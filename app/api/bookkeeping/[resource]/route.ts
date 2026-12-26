@@ -39,14 +39,14 @@ export async function GET(req: NextRequest, { params }: { params: { resource: st
       }
       case "vendors":
         return NextResponse.json({
-          vendors: await query("select id, name, contact, rate from bk_vendors order by created_at"),
+          vendors: await query(`select id, name, contact, rate, tax_mode as "taxMode" from bk_vendors order by created_at`),
         });
       case "documents": {
         const type = req.nextUrl.searchParams.get("type");
         if (type !== "invoice" && type !== "delivery") return bad("type が不正です");
         const documents = await query(
           `select id, type, doc_no as "no", to_name as "to", doc_date as "date", due_date as "due",
-                  note, items, sub, tax, total
+                  note, items, sub, tax, total, tax_mode as "taxMode"
            from bk_documents where type = $1 order by created_at desc limit 500`,
           [type]
         );
@@ -80,7 +80,7 @@ export async function POST(req: NextRequest, { params }: { params: { resource: s
       case "vendors": {
         const name = str(body.name, 200).trim();
         if (!name) return bad("業者名を入力してください");
-        await query("insert into bk_vendors (name, contact, rate) values ($1, $2, $3)", [name, str(body.contact, 500), parseRate(body.rate)]);
+        await query("insert into bk_vendors (name, contact, rate, tax_mode) values ($1, $2, $3, $4)", [name, str(body.contact, 500), parseRate(body.rate), body.taxMode === "excl" ? "excl" : "incl"]);
         return NextResponse.json({ ok: true });
       }
       case "documents": {
@@ -96,14 +96,24 @@ export async function POST(req: NextRequest, { params }: { params: { resource: s
           : [];
         // 金額はクライアントの値を信用せずサーバーで再計算する。単価はECと同じ税込価格で、
         // 合計(税込)=Σ単価×数量、消費税は内税(10%)の内訳として切り捨て計算、税抜=合計-消費税
-        const total = items.reduce((s: number, i: { qty: number; price: number }) => s + i.qty * i.price, 0);
-        const tax = Math.floor((total * 10) / 110);
-        const sub = total - tax;
+        // 税抜の取引先(taxMode=excl)は、単価=税抜、消費税=税抜合計×10%(切り捨て)を別途加算する
+        const taxMode = body.taxMode === "excl" ? "excl" : "incl";
+        const amount = items.reduce((s: number, i: { qty: number; price: number }) => s + i.qty * i.price, 0);
+        let total: number, tax: number, sub: number;
+        if (taxMode === "excl") {
+          sub = amount;
+          tax = Math.floor(sub / 10);
+          total = sub + tax;
+        } else {
+          total = amount;
+          tax = Math.floor((total * 10) / 110);
+          sub = total - tax;
+        }
         await query(
-          `insert into bk_documents (type, doc_no, to_name, doc_date, due_date, note, items, sub, tax, total)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          `insert into bk_documents (type, doc_no, to_name, doc_date, due_date, note, items, sub, tax, total, tax_mode)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
           [type, str(body.no, 100), str(body.to, 200), str(body.date, 10), str(body.due, 10),
-           str(body.note, 2000), JSON.stringify(items), sub, tax, total]
+           str(body.note, 2000), JSON.stringify(items), sub, tax, total, taxMode]
         );
         return NextResponse.json({ ok: true });
       }

@@ -9,14 +9,15 @@ import { formatFinishedSize } from "@/lib/productSize";
 type Item = { name: string; size?: string; qty: number; price: number };
 type Doc = {
   id: string; no: string; to: string; date: string; due: string; note: string;
-  items: Item[]; sub: number; tax: number; total: number;
+  items: Item[]; sub: number; tax: number; total: number; taxMode?: TaxMode;
 };
+type TaxMode = "incl" | "excl"; // 税込(内税) / 税抜(別途消費税)
 // 商品マスタ(product_masters)を書類の品目として使う。ECの出品もここから作るので同じデータ。
 type Product = {
   id: string; name: string; price: number;
   finished_height: number | null; finished_diameter: number | null;
 };
-type Vendor = { id: string; name: string; contact: string; rate: number };
+type Vendor = { id: string; name: string; contact: string; rate: number; taxMode: TaxMode };
 type Profile = Record<string, string>;
 type DocType = "invoice" | "delivery";
 type SubTab = "invoice" | "delivery" | "settings";
@@ -199,24 +200,33 @@ function DocEditor({
   const [dueDate, setDueDate] = useState(due);
   const [note, setNote] = useState("");
   const [items, setItems] = useState<Item[]>([{ name: "", qty: 1, price: 0 }]);
+  const [taxMode, setTaxMode] = useState<TaxMode>("incl"); // 取引先ごとの消費税の扱い
   const [rate, setRate] = useState(100); // 掛け率(%)。登録済み商品の単価=定価×掛け率
   const [busy, setBusy] = useState(false);
   const sheetId = `bk-sheet-${type}`;
 
-  // 単価はECサイトと同じ税込価格。合計=税込、税抜と消費税は内訳(参考)として計算する
-  const total = useMemo(() => items.reduce((s, i) => s + i.qty * i.price, 0), [items]);
-  const tax = Math.floor((total * 10) / 110);
-  const sub = total - tax;
+  // 税込の取引先: 単価=税込、合計=Σ(単価×数量)、消費税は内税の内訳(参考)
+  // 税抜の取引先: 単価=税抜、小計=Σ(単価×数量)、消費税=小計×10%(切り捨て)を別途加算
+  const amount = useMemo(() => items.reduce((s, i) => s + i.qty * i.price, 0), [items]);
+  const incl = taxMode === "incl";
+  const tax = incl ? Math.floor((amount * 10) / 110) : Math.floor(amount / 10);
+  const total = incl ? amount : amount + tax;
+  const sub = incl ? amount - tax : amount;
 
-  const applyRate = (price: number, r: number) => Math.round((price * r) / 100);
+  // 商品マスタの価格(税込)に掛け率をかけ、税抜の取引先なら消費税を除いた単価にする
+  const unitPrice = (price: number, r: number, mode: TaxMode) => {
+    const withRate = Math.round((price * r) / 100);
+    return mode === "incl" ? withRate : withRate - Math.floor((withRate * 10) / 110);
+  };
 
-  // 宛先が取引先マスタと一致したら、その掛け率を反映して登録済み商品の単価を再計算する
-  function changeRate(r: number) {
+  // 掛け率・税込/税抜が変わったら、登録済み商品の単価を再計算する
+  function changePricing(r: number, mode: TaxMode) {
     setRate(r);
+    setTaxMode(mode);
     setItems((prev) =>
       prev.map((it) => {
         const m = products.find((p) => p.name === it.name);
-        return m ? { ...it, price: applyRate(m.price, r) } : it;
+        return m ? { ...it, price: unitPrice(m.price, r, mode) } : it;
       })
     );
   }
@@ -225,7 +235,7 @@ function DocEditor({
     setTo(v);
     const key = v.replace(/\s*(様|御中)\s*$/, "").trim();
     const vd = vendors.find((x) => x.name === key);
-    if (vd && vd.rate !== rate) changeRate(vd.rate);
+    if (vd && (vd.rate !== rate || vd.taxMode !== taxMode)) changePricing(vd.rate, vd.taxMode);
   }
 
   function updateItem(idx: number, patch: Partial<Item>) {
@@ -236,7 +246,7 @@ function DocEditor({
         if (patch.name !== undefined) {
           const match = products.find((p) => p.name === patch.name);
           if (match) {
-            next.price = applyRate(match.price, rate); // 登録済み商品名なら単価(掛け率反映)・サイズを自動入力
+            next.price = unitPrice(match.price, rate, taxMode); // 登録済み商品名なら単価(掛け率反映)・サイズを自動入力
             if (!isInvoice) next.size = formatFinishedSize(match); // 書類には仕上がりサイズのみ
           }
         }
@@ -251,7 +261,7 @@ function DocEditor({
       await api("documents", {
         method: "POST",
         body: JSON.stringify({
-          type, no, to, date, due: dueDate, note,
+          type, taxMode, no, to, date, due: dueDate, note,
           items: isInvoice ? items.map((it) => ({ ...it, size: undefined })) : items,
         }),
       });
@@ -283,6 +293,7 @@ function DocEditor({
     setDate(d.date);
     setDueDate(d.due || due);
     setNote(d.note);
+    setTaxMode(d.taxMode === "excl" ? "excl" : "incl");
     setItems(d.items.length ? d.items : [{ name: "", qty: 1, price: 0 }]);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -319,8 +330,16 @@ function DocEditor({
           </div>
           <div className="field">
             <label>掛け率(%)</label>
-            <input type="number" min={1} max={1000} step="0.1" value={rate} onChange={(e) => changeRate(Number(e.target.value) || 100)} />
+            <input type="number" min={1} max={1000} step="0.1" value={rate} onChange={(e) => changePricing(Number(e.target.value) || 100, taxMode)} />
             <p className="hint">取引先を選ぶと、その掛け率が自動で入ります。登録済み商品の単価は「定価×掛け率」になります(100=定価)。</p>
+          </div>
+          <div className="field">
+            <label>消費税の扱い</label>
+            <select value={taxMode} onChange={(e) => changePricing(rate, e.target.value as TaxMode)}>
+              <option value="incl">税込(単価は税込・合計に消費税を含む)</option>
+              <option value="excl">税抜(単価は税抜・消費税を別途加算)</option>
+            </select>
+            <p className="hint">取引先マスタの設定が自動で入ります。切り替えると登録済み商品の単価が再計算されます。</p>
           </div>
           <div className="bk-row2">
             <div className="field">
@@ -391,10 +410,19 @@ function DocEditor({
           >
             ＋ 品目を追加
           </button>
-          <p className="hint">品名にオンラインストアと共通の商品名を入力すると、単価(税込)が自動入力されます。商品は「商品」タブで管理します。</p>
+          <p className="hint">品名にオンラインストアと共通の商品名を入力すると、単価が自動入力されます(税込/税抜は取引先の設定に従います)。商品は「商品マスタ」タブで管理します。</p>
           <div className="bk-totals">
-            <div>税抜金額（参考）：{yen(sub)}</div>
-            <div>内消費税（10%・参考）：{yen(tax)}</div>
+            {incl ? (
+              <>
+                <div>税抜金額（参考）：{yen(sub)}</div>
+                <div>内消費税（10%・参考）：{yen(tax)}</div>
+              </>
+            ) : (
+              <>
+                <div>小計（税抜）：{yen(sub)}</div>
+                <div>消費税（10%）：{yen(tax)}</div>
+              </>
+            )}
             <div className="bk-grand">合計（税込）：{yen(total)}</div>
           </div>
         </div>
@@ -445,7 +473,7 @@ function DocEditor({
           <span className="bk-amt">{yen(total)}</span>（税込）
         </div>
         <table className="bk-inv-items">
-          <thead><tr><th>品目</th><th>数量</th><th>単価(税込)</th><th>金額</th></tr></thead>
+          <thead><tr><th>品目</th><th>数量</th><th>単価({incl ? "税込" : "税抜"})</th><th>金額</th></tr></thead>
           <tbody>
             {items.map((i, idx) => (
               <tr key={idx}>
@@ -455,8 +483,17 @@ function DocEditor({
           </tbody>
         </table>
         <div className="bk-inv-totals">
-          <div><span>税抜金額（参考）</span><span>{yen(sub)}</span></div>
-          <div><span>内消費税（10%・参考）</span><span>{yen(tax)}</span></div>
+          {incl ? (
+            <>
+              <div><span>税抜金額（参考）</span><span>{yen(sub)}</span></div>
+              <div><span>内消費税（10%・参考）</span><span>{yen(tax)}</span></div>
+            </>
+          ) : (
+            <>
+              <div><span>小計（税抜）</span><span>{yen(sub)}</span></div>
+              <div><span>消費税（10%）</span><span>{yen(tax)}</span></div>
+            </>
+          )}
           <div className="bk-inv-grand"><span>合計（税込）</span><span>{yen(total)}</span></div>
         </div>
         {note && <div className="bk-inv-note">{note}</div>}
@@ -506,6 +543,7 @@ function SettingsPanel({
   const [vdName, setVdName] = useState("");
   const [vdContact, setVdContact] = useState("");
   const [vdRate, setVdRate] = useState("100");
+  const [vdTax, setVdTax] = useState<TaxMode>("incl");
 
   useEffect(() => setForm(profile), [profile]);
 
@@ -553,12 +591,19 @@ function SettingsPanel({
           <div className="field"><label>業者名</label><input value={vdName} onChange={(e) => setVdName(e.target.value)} /></div>
           <div className="field"><label>連絡先・メモ(任意)</label><input value={vdContact} onChange={(e) => setVdContact(e.target.value)} /></div>
           <div className="field"><label>掛け率(%・100=定価、60=6掛け)</label><input type="number" min={1} max={1000} step="0.1" value={vdRate} onChange={(e) => setVdRate(e.target.value)} /></div>
+          <div className="field">
+            <label>消費税の扱い</label>
+            <select value={vdTax} onChange={(e) => setVdTax(e.target.value as TaxMode)}>
+              <option value="incl">税込</option>
+              <option value="excl">税抜(別途消費税)</option>
+            </select>
+          </div>
           <button
             className="btn btn-secondary"
             onClick={() =>
               run(async () => {
-                await api("vendors", { method: "POST", body: JSON.stringify({ name: vdName, contact: vdContact, rate: Number(vdRate) || 100 }) });
-                setVdName(""); setVdContact(""); setVdRate("100");
+                await api("vendors", { method: "POST", body: JSON.stringify({ name: vdName, contact: vdContact, rate: Number(vdRate) || 100, taxMode: vdTax }) });
+                setVdName(""); setVdContact(""); setVdRate("100"); setVdTax("incl");
               })
             }
           >
@@ -578,6 +623,15 @@ function SettingsPanel({
                       }}
                     />
                     %
+                  </td>
+                  <td>
+                    <select
+                      defaultValue={v.taxMode}
+                      onChange={(e) => run(() => api(`vendors/${v.id}`, { method: "PUT", body: JSON.stringify({ taxMode: e.target.value }) }))}
+                    >
+                      <option value="incl">税込</option>
+                      <option value="excl">税抜</option>
+                    </select>
                   </td>
                   <td><button className="btn btn-danger" onClick={() => run(() => api(`vendors/${v.id}`, { method: "DELETE" }))}>削除</button></td>
                 </tr>

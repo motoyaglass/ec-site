@@ -30,7 +30,7 @@ export default function MasterPanel({
   const [busy, setBusy] = useState(false);
 
   // 価格表(PDF)用: 取引先(掛け率)と発行者情報
-  const [vendors, setVendors] = useState<{ id: string; name: string; rate: number }[]>([]);
+  const [vendors, setVendors] = useState<{ id: string; name: string; rate: number; taxMode: "incl" | "excl" }[]>([]);
   const [issuer, setIssuer] = useState("");
   const [vendorId, setVendorId] = useState(""); // ""=定価
   useEffect(() => {
@@ -196,7 +196,14 @@ export default function MasterPanel({
       </div>
       <div className="field" style={{ marginTop: 24 }}>
         <label>価格表(PDF)</label>
-        <select value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
+        <select
+          value={vendorId}
+          onChange={(e) => {
+            setVendorId(e.target.value);
+            const v = vendors.find((x) => x.id === e.target.value);
+            if (v) setTaxMode(v.taxMode); // 取引先の消費税の扱いを初期値にする(あとで変更可)
+          }}
+        >
           <option value="">定価</option>
           {vendors.map((v) => (
             <option key={v.id} value={v.id}>{v.name}(掛け率 {v.rate}%)</option>

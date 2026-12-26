@@ -143,6 +143,8 @@ create table if not exists bk_vendors (
   created_at timestamptz not null default now()
 );
 alter table bk_vendors add column if not exists rate double precision not null default 100;
+-- 消費税の扱い: 'incl'=税込(内税)、'excl'=税抜(別途消費税)
+alter table bk_vendors add column if not exists tax_mode text not null default 'incl';
 
 -- 請求書・納品書の発行履歴
 create table if not exists bk_documents (
@@ -157,8 +159,10 @@ create table if not exists bk_documents (
   sub integer not null default 0,
   tax integer not null default 0,
   total integer not null default 0,
+  tax_mode text not null default 'incl',  -- 'incl'=税込 / 'excl'=税抜(別途消費税)
   created_at timestamptz not null default now()
 );
+alter table bk_documents add column if not exists tax_mode text not null default 'incl';
 
 create index if not exists bk_documents_type_idx on bk_documents (type, doc_date);
 
