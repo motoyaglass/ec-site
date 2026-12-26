@@ -1262,3 +1262,25 @@ input, select, textarea { max-width: 100%; min-width: 0; }
 .ig-share-menu button { text-align: left; padding: 12px 14px; font: inherit; font-size: 14px; background: none; border: none; border-bottom: 1px solid var(--border); cursor: pointer; color: var(--fg); }
 .ig-share-menu button:last-child { border-bottom: none; }
 .ig-share-message { position: absolute; top: 100%; left: 0; width: 280px; margin-top: 6px; z-index: 5; }
+
+/* 書類の品目行: 入力欄の高さ・余白・文字位置を揃える */
+.bk-item-row { align-items: stretch; }
+.bk-item-row input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 0;
+  font-size: 14px;
+  font-family: inherit;
+  line-height: 40px;
+  background: var(--card-bg);
+  color: var(--fg);
+}
+.bk-item-row .btn { height: 42px; padding-top: 0; padding-bottom: 0; display: flex; align-items: center; justify-content: center; }
+.bk-qty { display: flex; align-items: center; }
+.bk-qty input { padding-right: 30px; }
+.bk-qty span { right: 12px; line-height: 1; }
+/* フォーム内の補足文: 入力欄の直下に一定の間隔で置く */
+.field .hint { margin: 0; }
